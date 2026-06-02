@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文件源码解析</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui, Microsoft YaHei;
+        }
+        body {
+            background: #ffffff;
+            color: #333333;
+        }
+        /* 顶部棕色导航 */
+        .top-nav {
+            background: #8B5A2B;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            height: 52px;
+        }
+        .nav-title {
+            color: #fff;
+            font-size: 19px;
+            font-weight: 500;
+            margin-right: 40px;
+        }
+        .nav-item {
+            color: #fff;
+            padding: 0 18px;
+            height: 52px;
+            line-height: 52px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+        .nav-item.active {
+            background: #704822;
+        }
+        /* 内容容器 */
+        .container {
+            max-width: 940px;
+            margin: 35px auto;
+            padding: 0 15px;
+        }
+        .box-card {
+            border: 1px solid #e4e4e4;
+            border-radius: 10px;
+            padding: 22px;
+            background: #fff;
+        }
+        .hide-box {
+            display: none;
+        }
+        .upload-box {
+            border: 2px dashed #cccccc;
+            border-radius: 10px;
+            padding: 38px;
+            text-align: center;
+            cursor: pointer;
+            margin-bottom:12px;
+        }
+        .file-info {
+            display: none;
+            padding:14px;
+            background:#f7fff7;
+            border:1px solid #b9e3b9;
+            border-radius:8px;
+            margin-bottom:12px;
+        }
+        textarea {
+            width:100%;
+            min-height:170px;
+            border:1px solid #ddd;
+            border-radius:8px;
+            padding:12px;
+            font-size:14px;
+            outline:none;
+            margin:10px 0;
+        }
+        .btn {
+            padding:9px 17px;
+            border:none;
+            border-radius:6px;
+            cursor:pointer;
+            font-size:14px;
+            margin:4px 3px;
+        }
+        .btn1 {background:#8B5A2B;color:#fff;}
+        .btn2 {background:#666;color:#fff;}
+        .tip-text {
+            font-size:13px;
+            color:#666;
+            margin:6px 0;
+        }
+        input[type=file] {
+            display:none;
+        }
+    </style>
+</head>
+<body>
+<!--顶部导航栏-->
+<div class="top-nav">
+    <div class="nav-title">📁 文件源码解析</div>
+    <div class="nav-item active" id="tabEncode" onclick="switchTab('encode')">文件编码</div>
+    <div class="nav-item" id="tabDecode" onclick="switchTab('decode')">解码还原</div>
+</div>
+
+<div class="container">
+    <!--编码面板-->
+    <div id="pageEncode" class="page">
+        <div class="box-card">
+            <h3>文件编码 | 文件转编码串，支持导出TXT</h3>
+            <div class="tip-text">单文件最大1GB，超出禁止上传；可上传文件，也可手动在下方输入编码</div>
+            <div id="uploadArea" class="upload-box">
+                <div style="font-size:34px;">📤</div>
+                <p>点击上传本地文件</p>
+                <input type="file" id="fileInput">
+            </div>
+            <div id="fileShow" class="file-info">
+                <div id="fileName">文件名：</div>
+                <div id="fileSize">文件大小：</div>
+                <p style="color:#238823;margin-top:5px;">✅上传完成，已生成完整编码</p>
+            </div>
+            <textarea id="codeResult" placeholder="上传文件自动生成编码，也可手动粘贴编码内容..."></textarea>
+            <button class="btn btn1" onclick="copyCode()">复制编码</button>
+            <button class="btn btn2" onclick="saveCodeToTxt()">编码导出为TXT下载</button>
+        </div>
+    </div>
+
+    <!--解码面板-->
+    <div id="pageDecode" class="page hide-box">
+        <div class="box-card">
+            <h3>解码还原 | 粘贴编码 / 上传编码TXT文件自动解码</h3>
+            <div class="tip-text">两种导入：①手动粘贴编码 ②上传保存编码的txt文档</div>
+            <div style="margin:8px 0;">
+                <button class="btn btn1" onclick="document.getElementById('txtFile').click()">上传编码TXT文件</button>
+                <input type="file" id="txtFile" accept=".txt" onchange="readTxtCode(this)">
+                <button class="btn btn2" onclick="autoPaste()">系统一键粘贴(需剪贴板已有编码)</button>
+            </div>
+            <textarea id="decodeInput" placeholder="粘贴编码或上传txt自动填充..."></textarea>
+            <button class="btn btn1" onclick="startDecode()">开始解码</button>
+            <button class="btn btn2" id="downBtn" onclick="downloadFile()" disabled>下载原文件（原名原后缀）</button>
+            <p id="decodeTip" class="tip-text"></p>
+        </div>
+    </div>
+</div>
+
+<script>
+    const MAX_SIZE = 1024 * 1024 * 1024; //1GB限制
+    let decodeBlob = null;
+    let saveDownName = "";
+    let saveMime = "";
+    const uploadArea = document.getElementById("uploadArea");
+    const fileInput = document.getElementById("fileInput");
+    const fileShow = document.getElementById("fileShow");
+    const codeResult = document.getElementById("codeResult");
+    const fileNameDom = document.getElementById("fileName");
+    const fileSizeDom = document.getElementById("fileSize");
+    const decodeInput = document.getElementById("decodeInput");
+    const downBtn = document.getElementById("downBtn");
+    const decodeTip = document.getElementById("decodeTip");
+    const pageEncode = document.getElementById("pageEncode");
+    const pageDecode = document.getElementById("pageDecode");
+    const tabEncode = document.getElementById("tabEncode");
+    const tabDecode = document.getElementById("tabDecode");
+
+    //导航切换
+    function switchTab(type){
+        if(type === 'encode'){
+            pageEncode.classList.remove('hide-box');
+            pageDecode.classList.add('hide-box');
+            tabEncode.classList.add('active');
+            tabDecode.classList.remove('active');
+        }else{
+            pageEncode.classList.add('hide-box');
+            pageDecode.classList.remove('hide-box');
+            tabEncode.classList.remove('active');
+            tabDecode.classList.add('active');
+        }
+    }
+
+    //唤起文件选择
+    uploadArea.onclick = ()=>fileInput.click();
+    fileInput.onchange = async(e)=>{
+        const file = e.target.files[0];
+        if(!file) return;
+        if(file.size > MAX_SIZE){
+            alert("文件超过1GB限制，禁止上传！");
+            return;
+        }
+        const fileName = file.name;
+        const fileMime = file.type || "application/octet-stream";
+        uploadArea.style.display = "none";
+        fileShow.style.display = "block";
+        fileNameDom.innerText = "文件名："+fileName;
+        fileSizeDom.innerText = "大小："+(file.size/1024/1024).toFixed(3)+" MB";
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = ()=>{
+            let base64Str = reader.result.split(",")[1];
+            const allCode = `${fileName}||${fileMime}||${base64Str}`;
+            codeResult.value = allCode;
+        }
+    }
+
+    //复制编码
+    function copyCode(){
+        codeResult.select();
+        document.execCommand("copy");
+        alert("编码已复制！");
+    }
+
+    //编码导出TXT下载（防止超长文本框卡顿）
+    function saveCodeToTxt(){
+        let text = codeResult.value.trim();
+        if(!text){
+            alert("暂无编码内容！");
+            return;
+        }
+        let blob = new Blob([text],{type:"text/plain"});
+        let a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = "文件编码_"+new Date().getTime()+".txt";
+        a.click();
+        URL.revokeObjectURL(a.href);
+    }
+
+    //一键粘贴（读取剪贴板）
+    async function autoPaste(){
+        try{
+            let pasteText = await navigator.clipboard.readText();
+            decodeInput.value = pasteText;
+            decodeTip.innerText = "✅已自动粘贴剪贴板编码";
+            decodeTip.style.color="#238823";
+        }catch{
+            decodeTip.innerText = "❌无法读取剪贴板，请手动粘贴";
+            decodeTip.style.color="#c53030";
+        }
+    }
+
+    //上传TXT自动读取编码
+    function readTxtCode(ele){
+        let f = ele.files[0];
+        if(!f) return;
+        let r = new FileReader();
+        r.readAsText(f);
+        r.onload = ()=>{
+            decodeInput.value = r.result;
+            decodeTip.innerText = "✅txt读取完成，编码已填入输入框";
+            decodeTip.style.color="#238823";
+        }
+    }
+
+    //解码逻辑
+    function startDecode(){
+        let codeAll = decodeInput.value.trim();
+        if(!codeAll){
+            decodeTip.innerText = "请粘贴编码或上传编码TXT！";
+            decodeTip.style.color="#c53030";
+            downBtn.disabled = true;
+            return;
+        }
+        let arr = codeAll.split("||");
+        if(arr.length!==3){
+            decodeTip.innerText = "编码格式错误，非本工具生成编码";
+            decodeTip.style.color="#c53030";
+            downBtn.disabled = true;
+            return;
+        }
+        try{
+            saveDownName = arr[0];
+            saveMime = arr[1];
+            let baseData = arr[2];
+            let byte = atob(baseData);
+            let arrBuf = [];
+            for(let i=0;i<byte.length;i++) arrBuf.push(byte.charCodeAt(i));
+            let u8 = new Uint8Array(arrBuf);
+            decodeBlob = new Blob([u8],{type:saveMime});
+            decodeTip.innerText = `✅解码成功，原文件名：${saveDownName}`;
+            decodeTip.style.color="#238823";
+            downBtn.disabled = false;
+        }catch(err){
+            decodeTip.innerText = "❌解码失败，编码损坏";
+            decodeTip.style.color="#c53030";
+            downBtn.disabled = true;
+        }
+    }
+
+    //下载原文件（原名原后缀）
+    function downloadFile(){
+        if(!decodeBlob || !saveDownName) return;
+        let a = document.createElement("a");
+        a.href = URL.createObjectURL(decodeBlob);
+        a.download = saveDownName;
+        a.click();
+        URL.revokeObjectURL(a.href);
+    }
+</script>
+</body>
+</html>
